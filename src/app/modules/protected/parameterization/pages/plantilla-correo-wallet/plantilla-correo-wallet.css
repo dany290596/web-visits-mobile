@@ -158,8 +158,6 @@
 .ewt-preview-header {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 12px 16px;
     border-bottom: 1px solid #e5e7eb;
 }
 
@@ -176,6 +174,8 @@
 .ewt-client-tabs {
     display: flex;
     gap: 5px;
+    /* mismo margen lateral que el título y el contenido (28px, styles.css) */
+    padding: 0 28px 16px;
 }
 
 .ewt-client-tab {
@@ -209,19 +209,19 @@
     gap: 8px;
     padding: 7px 12px;
     border-bottom: 1px solid #e5e7eb;
+}
 
-    &--gmail {
-        background: #f6f8fc;
-    }
+.ewt-chrome--gmail {
+    background: #f6f8fc;
+}
 
-    &--outlook {
-        background: #0078d4;
-    }
+.ewt-chrome--outlook {
+    background: #0078d4;
+}
 
-    &--apple {
-        background: #ebebeb;
-        border-bottom-color: #d1d1d1;
-    }
+.ewt-chrome--apple {
+    background: #ebebeb;
+    border-bottom-color: #d1d1d1;
 }
 
 .ewt-chrome-dots {
