@@ -2,7 +2,7 @@ import { Component, EventEmitter, OnDestroy, OnInit, Output, effect, inject, sig
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { forkJoin, Subscription } from 'rxjs';
+import { Subscription } from 'rxjs';
 
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
@@ -24,16 +24,16 @@ import { IUsuarioResponse } from '../../../authentication/interfaces/usuario.int
 
 import { environment } from '../../../../../../environments/environment';
 
-import { EmailWalletConfig, PREVIEW_DATA_DEFAULT, EmailWalletPreviewData } from '../../interfaces/email-wallet-config.interface';
+import { PREVIEW_DATA_DEFAULT, EmailWalletPreviewData } from '../../interfaces/email-wallet-config.interface';
 import { IUsuarioAutenticado } from '../../../authentication/interfaces/usuario.interface';
 
-import { EmailWalletConfigService } from '../../../../protected/parameterization/services/email-wallet-config.service';
 import { StorageService } from '../../../../auth/services/storage.service';
 import { EmailTemplateService } from '../../services/email-template.service';
 
 import { filter, take } from 'rxjs';
 
 import Swal from 'sweetalert2';
+import { EMAIL_TEMPLATE_LIMITS, emailTemplateErrors, httpsUrl, requiredText } from '../../validators/email-template.validators';
 
 export type PreviewClient = 'gmail' | 'outlook' | 'apple';
 
@@ -62,7 +62,6 @@ export type PreviewClient = 'gmail' | 'outlook' | 'apple';
 })
 export class PlantillaCorreoHid implements OnInit {
   private readonly fb = inject(FormBuilder);
-  private readonly svc = inject(EmailWalletConfigService);
   private readonly toast = inject(MessageService);
 
   private srvStorage = inject(StorageService);
@@ -83,8 +82,6 @@ export class PlantillaCorreoHid implements OnInit {
   // Datos de muestra del preview (no van a BD)
   readonly previewData = signal<EmailWalletPreviewData>(PREVIEW_DATA_DEFAULT);
 
-  readonly currentYear = new Date().getFullYear();
-
   readonly previewClients: { key: PreviewClient; label: string; icon: string }[] = [
     { key: 'gmail', label: 'Gmail', icon: 'pi pi-google' },
     { key: 'outlook', label: 'Outlook', icon: 'pi pi-microsoft' },
@@ -95,6 +92,8 @@ export class PlantillaCorreoHid implements OnInit {
   readonly loadingPreview = signal(false);
 
   form!: FormGroup;
+
+  readonly limits = EMAIL_TEMPLATE_LIMITS;
 
   // ── Lifecycle ───────────────────────────────────────────────────────────────
   ngOnInit(): void {
@@ -124,131 +123,76 @@ export class PlantillaCorreoHid implements OnInit {
   save(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
+      this.showFormErrors();
       return;
     }
 
-    if (!this.empresaId) {
+    const usuarioId = this.userData?.usuarioId;
+    if (!this.empresaId || !usuarioId) {
       Swal.fire({
         title: '¡Advertencia!',
-        text: 'El Id de la empresa es requerido para continuar.',
+        text: 'La empresa y el usuario son requeridos para guardar.',
         icon: 'warning',
         confirmButtonText: 'Aceptar',
         allowOutsideClick: false,
-        customClass: {
-          popup: 'swal-theme',
-        }
-      });
-      return;
-    }
-
-    const config = this.form.getRawValue() as EmailWalletConfig;
-    const companyId = this.userData?.empresaId;
-    const usuarioId = this.userData?.usuarioId;
-
-    if (usuarioId === undefined || usuarioId === null || usuarioId === null) {
-      Swal.fire({
-        title: '¡Advertencia!',
-        text: 'El usuario es requerido.',
-        icon: 'warning',
-        cancelButtonText: 'Cancelar',
-        showCancelButton: true,
-        allowOutsideClick: false,
         customClass: { popup: 'swal-theme' }
-      }).then(() => {
-      });
-      return;
-    }
-
-    if (companyId === undefined || companyId === null || companyId === null) {
-      Swal.fire({
-        title: '¡Advertencia!',
-        text: 'La empresa es requerida.',
-        icon: 'warning',
-        cancelButtonText: 'Cancelar',
-        showCancelButton: true,
-        allowOutsideClick: false,
-        customClass: { popup: 'swal-theme' }
-      }).then(() => {
       });
       return;
     }
 
     this.saving.set(true);
+    const { asunto, mensaje, urlAndroid, urlIos } = this.form.getRawValue();
 
-    // ── Paso 1: construir el HTML con los valores actuales del form ──────────
-    const templateHtml = this.srvEmailTemplate.buildTemplateHtml(config);
+    this.srvEmailTemplate
+      .saveWelcomeTemplate(this.empresaId, usuarioId, 'Hid', { asunto, mensaje, urlAndroid, urlIos })
+      .subscribe({
+        next: (res) => {
+          this.saving.set(false);
 
-    console.log("HTML ::: ", templateHtml);
+          if (!res.respuesta) {
+            this.showSaveError();
+            return;
+          }
 
-    // ── Paso 2: ejecutar ambas llamadas en paralelo ──────────────────────────
-    forkJoin({
-      // Guarda los campos individuales (lógica original, ej: asunto, remitente, etc.)
-      // campos: this.svc.saveConfig(config, usuarioId),
-      // Guarda el HTML completo en Valor1 del registro EMAIL_TEMPLATE_HID
-      plantilla: this.srvEmailTemplate.saveTemplate(companyId, usuarioId, templateHtml),
-    }).subscribe({
-      next: ({ plantilla }) => {
-        this.saving.set(false);
+          this.isDirty.set(false);
+          this.form.markAsPristine();
 
-        // const errorCampos = campos.some(ok => !ok);
-        const errorPlantilla = !plantilla.respuesta;
-
-        // if (errorCampos || errorPlantilla) {
-        //   // Guardado parcial
-        //   const detalle = [
-        //     errorCampos ? 'campos del formulario' : null,
-        //     errorPlantilla ? 'plantilla HTML' : null,
-        //   ]
-        //     .filter(Boolean)
-        //     .join(' y ');
-
-        //   this.toast.add({
-        //     severity: 'warn',
-        //     summary: 'Guardado parcial',
-        //     detail: `No se pudo guardar: ${detalle}. Intenta de nuevo.`,
-        //     life: 5000,
-        //   });
-        //   return;
-        // }
-
-        if (errorPlantilla) {
-          // Guardado parcial
-          const detalle = [
-            errorPlantilla ? 'plantilla HTML' : null,
-          ]
-            .filter(Boolean)
-            .join(' y ');
-
-          this.toast.add({
-            severity: 'warn',
-            summary: 'Guardado parcial',
-            detail: `No se pudo guardar: ${detalle}. Intenta de nuevo.`,
-            life: 5000,
+          Swal.fire({
+            title: '¡Éxito!',
+            text: 'La plantilla se actualizó correctamente.',
+            icon: 'success',
+            confirmButtonText: 'Aceptar',
+            allowOutsideClick: false,
+            allowEscapeKey: false,
+            customClass: { popup: 'swal-theme' },
           });
-          return;
-        }
+        },
+        error: (err) => {
+          console.error('[PlantillaCorreoHid] Error al guardar la plantilla:', err);
+          this.saving.set(false);
+          this.showSaveError();
+        },
+      });
+  }
 
-        // Todo OK
-        this.isDirty.set(false);
-        this.form.markAsPristine();
+  private showFormErrors(): void {
+    const items = emailTemplateErrors(this.form).map(e => `<li>${e}</li>`).join('');
 
-        Swal.fire({
-          title: '¡Éxito!',
-          text: 'La plantilla se actualizó correctamente.',
-          icon: 'success',
-          confirmButtonText: 'Aceptar',
-          allowOutsideClick: false,
-          allowEscapeKey: false,
-          customClass: { popup: 'swal-theme' },
-        });
-      },
-      error: () => {
-        this.saving.set(false);
-        this.toast.add({
-          severity: 'error', summary: 'Error',
-          detail: 'No se pudo guardar. Intenta de nuevo.', life: 4000,
-        });
-      },
+    Swal.fire({
+      title: 'Revise los siguientes datos',
+      html: `<ul style="text-align:left;list-style:disc;padding-left:20px">${items}</ul>`,
+      icon: 'warning',
+      confirmButtonText: 'Aceptar',
+      customClass: { popup: 'swal-theme' },
+    });
+  }
+
+  private showSaveError(): void {
+    this.toast.add({
+      severity: 'error',
+      summary: 'Error',
+      detail: 'No se pudo guardar. Intenta de nuevo.',
+      life: 4000,
     });
   }
 
@@ -267,37 +211,40 @@ export class PlantillaCorreoHid implements OnInit {
   // ── Privado ────────────────────────────────────────────────────────────────
   private buildForm(): void {
     this.form = this.fb.group({
-      asunto: ['', [Validators.required, Validators.maxLength(150)]],
-      nombreRemitente: ['', [Validators.required, Validators.maxLength(100)]],
-      emailRemitente: ['', [Validators.required, Validators.email]],
-      telefonoContacto: ['', Validators.required],
-      emailContacto: ['', [Validators.required, Validators.email]],
-      direccion: ['', Validators.required],
-      tituloPaso1: ['', Validators.required],
-      textoPaso1: ['', Validators.required],
-      tituloPaso2: ['', Validators.required],
-      textoPaso2: ['', Validators.required],
-      tituloPaso3: ['', Validators.required],
-      textoPaso3: ['', Validators.required],
-      nombreEmpresa: ['', Validators.required],
+      asunto: ['', [requiredText, Validators.maxLength(EMAIL_TEMPLATE_LIMITS.asunto)]],
+      nombreRemitente: [''],
+      emailRemitente: [''],
+      telefonoContacto: [''],
+      emailContacto: [''],
+      direccion: [''],
+      tituloPaso1: [''],
+      textoPaso1: [''],
+      tituloPaso2: [''],
+      textoPaso2: [''],
+      tituloPaso3: [''],
+      textoPaso3: [''],
+      nombreEmpresa: [''],
+      mensaje: ['', [requiredText, Validators.maxLength(EMAIL_TEMPLATE_LIMITS.mensaje)]],
+      urlAndroid: ['', [requiredText, httpsUrl]],
+      urlIos: ['', [requiredText, httpsUrl]],
     });
   }
 
   private loadConfig(empresaId: string): void {
-    this.svc.getConfig(empresaId).subscribe({
-      next: config => {
-        this.form.patchValue(config);
+    this.srvEmailTemplate.getWelcomeTemplate(empresaId, 'Hid').subscribe({
+      next: ({ asunto, mensaje, urlAndroid, urlIos }) => {
+        this.form.patchValue({ asunto, mensaje, urlAndroid, urlIos });
         this.form.markAsPristine();
         this.isDirty.set(false);
         this.loading.set(false);
       },
       error: (err) => {
-        console.error('[PlantillaCorreoWallet] Error al cargar configuraciones:', err);
+        console.error('[PlantillaCorreoHid] Error al cargar la plantilla:', err);
         this.loading.set(false);
         this.toast.add({
           severity: 'warn',
           summary: 'Aviso',
-          detail: 'No se pudieron cargar las configuraciones. Se muestran valores predeterminados.',
+          detail: 'No se pudo cargar la plantilla guardada.',
           life: 5000,
         });
       },

@@ -69,8 +69,8 @@
                 <i class="pi pi-times"></i>
                 Cancelar
             </button>
-            <button label="Guardar cambios" icon="pi pi-save" (click)="save()"
-                class="rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">
+            <button type="button" (click)="save()" [disabled]="saving() || !isDirty()"
+                class="rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50">
                 <i class="pi pi-save"></i>
                 Guardar
             </button>
@@ -140,29 +140,10 @@
             <div class="ewt-field">
                 <label for="asunto">Asunto</label>
                 <input pInputText id="asunto" formControlName="asunto" class="w-full"
-                    placeholder="Ej. Código de Acceso - Plataforma HID" />
+                    placeholder="Ej. Bienvenido a su credencial Wallet" />
                 @if (invalid('asunto')) {
-                <small class="ewt-error">El asunto es requerido (máx. 150 caracteres).</small>
+                <small class="ewt-error">El asunto es requerido (máx. {{ limits.asunto }} caracteres).</small>
                 }
-            </div>
-
-            <div class="ewt-field-row">
-                <div class="ewt-field">
-                    <label for="nombreRemitente">Nombre del remitente</label>
-                    <input pInputText id="nombreRemitente" formControlName="nombreRemitente" class="w-full"
-                        placeholder="Ej. CRC de México" />
-                    @if (invalid('nombreRemitente')) {
-                    <small class="ewt-error">Requerido.</small>
-                    }
-                </div>
-                <div class="ewt-field">
-                    <label for="emailRemitente">Email remitente (SMTP)</label>
-                    <input pInputText id="emailRemitente" formControlName="emailRemitente" class="w-full"
-                        placeholder="cloud@empresa.com" />
-                    @if (invalid('emailRemitente')) {
-                    <small class="ewt-error">Email inválido.</small>
-                    }
-                </div>
             </div>
         </p-card>
 
@@ -227,42 +208,31 @@
         </p-card>
         -->
 
-        <!-- Card 3: Contacto y pie -->
+        <!-- Card 3: Contenido del correo -->
         <p-card>
             <ng-template pTemplate="header">
                 <div class="ewt-card-header">
-                    <i class="pi pi-map-marker ewt-card-icon"></i>
-                    <span>Datos de contacto (pie del correo)</span>
+                    <i class="pi pi-align-left ewt-card-icon"></i>
+                    <span>Contenido del correo</span>
                 </div>
             </ng-template>
 
-            <div class="ewt-field-row">
-                <div class="ewt-field">
-                    <label for="telefonoContacto">Teléfono</label>
-                    <input pInputText id="telefonoContacto" formControlName="telefonoContacto" class="w-full"
-                        placeholder="+52 (443) 340 0992" />
-                    @if (invalid('telefonoContacto')) { <small class="ewt-error">Requerido.</small> }
-                </div>
-                <div class="ewt-field">
-                    <label for="emailContacto">Email de contacto</label>
-                    <input pInputText id="emailContacto" formControlName="emailContacto" class="w-full"
-                        placeholder="contacto@empresa.com" />
-                    @if (invalid('emailContacto')) { <small class="ewt-error">Email inválido.</small> }
-                </div>
+            <div class="ewt-field">
+                <label for="mensaje">Mensaje de bienvenida</label>
+                <textarea pInputText id="mensaje" formControlName="mensaje" placeholder="Ej. Le damos la bienvenida. Descargue la aplicación para comenzar." rows="4" class="w-full"></textarea>
+                @if (invalid('mensaje')) { <small class="ewt-error">Requerido (máx. {{ limits.mensaje }} caracteres).</small> }
             </div>
 
             <div class="ewt-field">
-                <label for="direccion">Dirección</label>
-                <input pInputText id="direccion" formControlName="direccion" class="w-full"
-                    placeholder="Calle, colonia, CP, ciudad" />
-                @if (invalid('direccion')) { <small class="ewt-error">Requerido.</small> }
+                <label for="urlAndroid">Enlace Android (Play Store)</label>
+                <input pInputText id="urlAndroid" formControlName="urlAndroid" placeholder="Ej. https://play.google.com/store/apps/details?id=..." class="w-full" />
+                @if (invalid('urlAndroid')) { <small class="ewt-error">Capture una URL https válida.</small> }
             </div>
 
             <div class="ewt-field">
-                <label for="nombreEmpresa">Nombre empresa (pie de página)</label>
-                <input pInputText id="nombreEmpresa" formControlName="nombreEmpresa" class="w-full"
-                    placeholder="Mi Empresa S.A. de C.V." />
-                @if (invalid('nombreEmpresa')) { <small class="ewt-error">Requerido.</small> }
+                <label for="urlIos">Enlace iOS (App Store)</label>
+                <input pInputText id="urlIos" formControlName="urlIos" placeholder="Ej. https://apps.apple.com/app/..." class="w-full" />
+                @if (invalid('urlIos')) { <small class="ewt-error">Capture una URL https válida.</small> }
             </div>
         </p-card>
 
@@ -325,10 +295,6 @@
                 <div class="ewt-meta-subject">
                     {{ form.get('asunto')?.value || 'Asunto del correo' }}
                 </div>
-                <div class="ewt-meta-from">
-                    {{ form.get('nombreRemitente')?.value }}
-                    &lt;{{ form.get('emailRemitente')?.value }}&gt;
-                </div>
             </div>
 
             <!-- Cuerpo del correo — preview en tiempo real -->
@@ -343,67 +309,19 @@
                         <div class="ewt-email-content">
                             <h2>
                                 Estimado(a):
-                                <em>{{ previewData().destinatario }}</em>,
+                                <em>[Nombre del usuario]</em>
                             </h2>
-                            <p>
-                                Le damos la bienvenida. En este correo encontrará las credenciales de acceso a su
-                                Wallet.
-                            </p>
-                            <p>
-                                Le recomendamos conservar esta información en un lugar seguro y no compartirla con
-                                terceros.
-                                Si tiene alguna duda o requiere asistencia, no dude en ponerse en contacto con nuestro
-                                equipo de soporte.
-                            </p>
-                            <p>Gracias por utilizar nuestros servicios.</p>
-                            <!-- <p>Gracias por utilizar nuestros servicios. Aquí están los detalles de su acceso:</p> -->
+                            <p>{{ form.get('mensaje')?.value }}</p>
 
-                            <!--
-                            <div class="ewt-email-section">
-                                <h3>Paso 1. {{ form.get('tituloPaso1')?.value }}</h3>
-                                <p>{{ form.get('textoPaso1')?.value }}</p>
-                                <div class="ewt-store-row">
-                                    <span class="ewt-store-btn">▶ Google Play</span>
-                                    <span class="ewt-store-btn">▶ App Store</span>
-                                </div>
-                            </div>
-
-                            <div class="ewt-email-section">
-                                <h3>Paso 2. {{ form.get('tituloPaso2')?.value }}</h3>
-                                <p>{{ form.get('textoPaso2')?.value }}</p>
-                                <div class="ewt-qr-box">
-                                    @if (previewData().qrBase64) {
-                                    <img [src]="'data:image/png;base64,' + previewData().qrBase64" alt="QR de muestra"
-                                        class="ewt-qr-img" />
-                                    } @else {
-                                    <div class="ewt-qr-placeholder">
-                                        <i class="pi pi-qrcode"></i>
-                                        <span>QR dinámico<br><small>servicio HID</small></span>
-                                    </div>
-                                    }
-                                </div>
-                                <p class="ewt-qr-caption">
-                                    Escanea este código QR para validar tu acceso.
-                                </p>
-                            </div>
-
-                            <div class="ewt-email-section">
-                                <h3>Paso 3. {{ form.get('tituloPaso3')?.value }}</h3>
-                                <p>{{ form.get('textoPaso3')?.value }}</p>
-                                <div class="ewt-codigo-box">{{ previewData().codigoInvitacion }}</div>
-                            </div>
-                            -->
-
-                            <div class="ewt-contact-box">
-                                📞 <strong>Tel:</strong> {{ form.get('telefonoContacto')?.value }}<br>
-                                📧 <strong>Email:</strong> {{ form.get('emailContacto')?.value }}<br>
-                                📍 <strong>Dirección:</strong> {{ form.get('direccion')?.value }}
+                            <div class="ewt-store-row">
+                                <a class="ewt-store-btn" [href]="form.get('urlAndroid')?.value" target="_blank"
+                                    rel="noopener noreferrer"><i class="pi pi-android"></i> Android</a>
+                                <a class="ewt-store-btn ewt-store-btn--ios" [href]="form.get('urlIos')?.value"
+                                    target="_blank" rel="noopener noreferrer"><i class="pi pi-apple"></i> iOS</a>
                             </div>
                         </div>
 
                         <div class="ewt-email-footer">
-                            © {{ currentYear }} {{ form.get('nombreEmpresa')?.value }}.
-                            Todos los derechos reservados.<br>
                             Este es un mensaje automático, por favor no responda a este correo.
                         </div>
 
@@ -415,8 +333,7 @@
             <div class="ewt-dynamic-note">
                 <i class="pi pi-info-circle"></i>
                 <span>
-                    <strong>Destinatario</strong>, <strong>código</strong> y <strong>QR</strong>
-                    son datos de muestra. El Servicio Windows los inyecta al procesar cada tarea HID.
+                    El <strong>nombre</strong> se toma del usuario al enviar el correo.
                 </span>
             </div>
 

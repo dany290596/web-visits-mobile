@@ -19,11 +19,54 @@ export interface ApiResponse<T> {
   data: T;
 }
 
+export type WelcomeEmailType = 'Wallet' | 'Hid';
+
+export interface WelcomeEmailContent {
+  asunto: string;
+  mensaje: string;
+  urlAndroid: string;
+  urlIos: string;
+}
+
+export interface WelcomeEmailTemplate extends WelcomeEmailContent {
+  templateHtml: string;
+}
+
 // ── Servicio ─────────────────────────────────────────────────────────────────
 
 @Injectable({ providedIn: 'root' })
 export class EmailTemplateService {
   private readonly http = inject(HttpClient);
+
+  /**
+   * Plantilla de bienvenida guardada de la empresa.
+   * GET /api/EmailTemplate/{companyId}/Wallet | Hid
+   */
+  getWelcomeTemplate(companyId: string, type: WelcomeEmailType): Observable<WelcomeEmailTemplate> {
+    return this.http
+      .get<ApiResponse<WelcomeEmailTemplate>>(`${environment.api}EmailTemplate/${companyId}/${type}`)
+      .pipe(map(r => r.data));
+  }
+
+  /**
+   * Guarda la plantilla de bienvenida de la empresa.
+   * POST /api/EmailTemplate/{companyId}/Wallet | Hid
+   * Header requerido: Usuario = usuarioId (GUID)
+   */
+  saveWelcomeTemplate(
+    companyId: string,
+    usuarioId: string,
+    type: WelcomeEmailType,
+    content: WelcomeEmailContent
+  ): Observable<ApiResponse<null>> {
+    const headers = new HttpHeaders({ Usuario: usuarioId });
+
+    return this.http.post<ApiResponse<null>>(
+      `${environment.api}EmailTemplate/${companyId}/${type}`,
+      content,
+      { headers }
+    );
+  }
 
   /**
    * Obtiene la plantilla HTML cruda (con placeholders) desde la API.

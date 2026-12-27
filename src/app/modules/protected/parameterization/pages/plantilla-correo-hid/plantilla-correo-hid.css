@@ -358,16 +358,29 @@
 
 .ewt-store-row {
     display: flex;
-    gap: 6px;
-    margin-top: 7px;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 16px 0 8px;
 }
 
 .ewt-store-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 140px;
+    height: 36px;
+    gap: 6px;
     background: #002366;
     color: white;
-    font-size: 9px;
-    padding: 3px 9px;
-    border-radius: 3px;
+    font-size: 12px;
+    border-radius: 6px;
+    text-decoration: none;
+}
+
+.ewt-store-btn--ios {
+    background: #000000;
 }
 
 .ewt-qr-box {

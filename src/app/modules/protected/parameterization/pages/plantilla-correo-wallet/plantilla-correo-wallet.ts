@@ -21,13 +21,14 @@ import { TagModule } from 'primeng/tag';
 
 import { environment } from '../../../../../../environments/environment';
 
-import { EmailWalletConfigService } from '../../../../protected/parameterization/services/email-wallet-config.service';
-import { EmailWalletConfig, PREVIEW_DATA_DEFAULT, EmailWalletPreviewData } from '../../interfaces/email-wallet-config.interface';
+import { PREVIEW_DATA_DEFAULT, EmailWalletPreviewData } from '../../interfaces/email-wallet-config.interface';
 import { IUsuarioAutenticado } from '../../../authentication/interfaces/usuario.interface';
 import { StorageService } from '../../../../auth/services/storage.service';
+import { EmailTemplateService } from '../../services/email-template.service';
 import { filter, take } from 'rxjs';
 
 import Swal from 'sweetalert2';
+import { EMAIL_TEMPLATE_LIMITS, emailTemplateErrors, httpsUrl, requiredText } from '../../validators/email-template.validators';
 
 export type PreviewClient = 'gmail' | 'outlook' | 'apple';
 
@@ -56,9 +57,9 @@ export type PreviewClient = 'gmail' | 'outlook' | 'apple';
 })
 export class PlantillaCorreoWallet implements OnInit {
   private readonly fb = inject(FormBuilder);
-  private readonly svc = inject(EmailWalletConfigService);
   private readonly toast = inject(MessageService);
   private srvStorage = inject(StorageService);
+  private srvEmailTemplate = inject(EmailTemplateService);
 
   userData!: IUsuarioAutenticado;
   empresaId: string = '';
@@ -75,7 +76,6 @@ export class PlantillaCorreoWallet implements OnInit {
   // Datos de muestra del preview (no van a BD)
   readonly previewData = signal<EmailWalletPreviewData>(PREVIEW_DATA_DEFAULT);
 
-  readonly currentYear = new Date().getFullYear();
 
   readonly previewClients: { key: PreviewClient; label: string; icon: string }[] = [
     { key: 'gmail', label: 'Gmail', icon: 'pi pi-google' },
@@ -84,6 +84,8 @@ export class PlantillaCorreoWallet implements OnInit {
   ];
 
   form!: FormGroup;
+
+  readonly limits = EMAIL_TEMPLATE_LIMITS;
 
   // ── Lifecycle ───────────────────────────────────────────────────────────────
   ngOnInit(): void {
@@ -113,41 +115,37 @@ export class PlantillaCorreoWallet implements OnInit {
   save(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
+      this.showFormErrors();
       return;
     }
 
-    if (!this.empresaId) {
+    const usuarioId = this.userData?.usuarioId;
+    if (!this.empresaId || !usuarioId) {
       Swal.fire({
         title: '¡Advertencia!',
-        text: 'El Id de la empresa es requerido para continuar.',
+        text: 'La empresa y el usuario son requeridos para guardar.',
         icon: 'warning',
         confirmButtonText: 'Aceptar',
         allowOutsideClick: false,
-        customClass: {
-          popup: 'swal-theme',
-        }
+        customClass: { popup: 'swal-theme' }
       });
       return;
     }
 
     this.saving.set(true);
-    const config = this.form.getRawValue() as EmailWalletConfig;
+    const { asunto, mensaje, urlAndroid, urlIos } = this.form.getRawValue();
 
-    this.svc.saveConfig(config, this.empresaId, this.userData?.usuarioId!).subscribe({
-      next: (results) => {
-        this.saving.set(false);
+    this.srvEmailTemplate
+      .saveWelcomeTemplate(this.empresaId, usuarioId, 'Wallet', { asunto, mensaje, urlAndroid, urlIos })
+      .subscribe({
+        next: (res) => {
+          this.saving.set(false);
 
-        // Verificar si algún campo falló
-        const algúnError = results.some(ok => !ok);
+          if (!res.respuesta) {
+            this.showSaveError();
+            return;
+          }
 
-        if (algúnError) {
-          this.toast.add({
-            severity: 'warn',
-            summary: 'Guardado parcial',
-            detail: 'Algunos campos no se actualizaron. Verifica e intenta de nuevo.',
-            life: 5000,
-          });
-        } else {
           this.isDirty.set(false);
           this.form.markAsPristine();
 
@@ -158,27 +156,37 @@ export class PlantillaCorreoWallet implements OnInit {
             confirmButtonText: 'Aceptar',
             allowOutsideClick: false,
             allowEscapeKey: false,
-            customClass: { popup: 'swal-theme' }
-          }).then((result) => {
-            if (result.isConfirmed) {
-
-            }
+            customClass: { popup: 'swal-theme' },
           });
+        },
+        error: (err) => {
+          console.error('[PlantillaCorreoWallet] Error al guardar la plantilla:', err);
+          this.saving.set(false);
+          this.showSaveError();
+        },
+      });
+  }
 
-        }
-      },
-      error: () => {
-        this.saving.set(false);
-        this.toast.add({
-          severity: 'error',
-          summary: 'Error',
-          detail: 'No se pudo guardar. Intenta de nuevo.',
-          life: 4000,
-        });
-      },
+  private showFormErrors(): void {
+    const items = emailTemplateErrors(this.form).map(e => `<li>${e}</li>`).join('');
+
+    Swal.fire({
+      title: 'Revise los siguientes datos',
+      html: `<ul style="text-align:left;list-style:disc;padding-left:20px">${items}</ul>`,
+      icon: 'warning',
+      confirmButtonText: 'Aceptar',
+      customClass: { popup: 'swal-theme' },
     });
   }
 
+  private showSaveError(): void {
+    this.toast.add({
+      severity: 'error',
+      summary: 'Error',
+      detail: 'No se pudo guardar. Intenta de nuevo.',
+      life: 4000,
+    });
+  }
 
   cancel(): void {
     this.isDirty.set(false);
@@ -195,37 +203,40 @@ export class PlantillaCorreoWallet implements OnInit {
   // ── Privado ────────────────────────────────────────────────────────────────
   private buildForm(): void {
     this.form = this.fb.group({
-      asunto: ['', [Validators.required, Validators.maxLength(150)]],
-      nombreRemitente: ['', [Validators.required, Validators.maxLength(100)]],
-      emailRemitente: ['', [Validators.required, Validators.email]],
-      telefonoContacto: ['', Validators.required],
-      emailContacto: ['', [Validators.required, Validators.email]],
-      direccion: ['', Validators.required],
+      asunto: ['', [requiredText, Validators.maxLength(EMAIL_TEMPLATE_LIMITS.asunto)]],
+      nombreRemitente: [''],
+      emailRemitente: [''],
+      telefonoContacto: [''],
+      emailContacto: [''],
+      direccion: [''],
       tituloPaso1: [''],
       textoPaso1: [''],
       tituloPaso2: [''],
       textoPaso2: [''],
       tituloPaso3: [''],
       textoPaso3: [''],
-      nombreEmpresa: ['', Validators.required],
+      nombreEmpresa: [''],
+      mensaje: ['', [requiredText, Validators.maxLength(EMAIL_TEMPLATE_LIMITS.mensaje)]],
+      urlAndroid: ['', [requiredText, httpsUrl]],
+      urlIos: ['', [requiredText, httpsUrl]],
     });
   }
 
   private loadConfig(empresaId: string): void {
-    this.svc.getConfig(empresaId).subscribe({
-      next: config => {
-        this.form.patchValue(config);
+    this.srvEmailTemplate.getWelcomeTemplate(empresaId, 'Wallet').subscribe({
+      next: ({ asunto, mensaje, urlAndroid, urlIos }) => {
+        this.form.patchValue({ asunto, mensaje, urlAndroid, urlIos });
         this.form.markAsPristine();
         this.isDirty.set(false);
         this.loading.set(false);
       },
       error: (err) => {
-        console.error('[PlantillaCorreoWallet] Error al cargar configuraciones:', err);
+        console.error('[PlantillaCorreoWallet] Error al cargar la plantilla:', err);
         this.loading.set(false);
         this.toast.add({
           severity: 'warn',
           summary: 'Aviso',
-          detail: 'No se pudieron cargar las configuraciones. Se muestran valores predeterminados.',
+          detail: 'No se pudo cargar la plantilla guardada.',
           life: 5000,
         });
       },
